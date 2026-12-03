@@ -1,0 +1,15 @@
+[package]
+name = "nano-ai"
+version = "0.1.0"
+edition = "2021"
+description = "Tiny desktop AI assistant: connect a model provider (Claude, OpenAI, Gemini) or point to any LLM via a command"
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+dirs = "5"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"

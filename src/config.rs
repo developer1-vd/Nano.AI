@@ -1,0 +1,115 @@
+use anyhow::{Context, Result};
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct ProviderCfg {
+    pub api_key: Option<String>,
+    pub model: Option<String>,
+    pub base_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct CommandCfg {
+    /// Command line to run, e.g. `./my-rust-llm --model tiny.gguf`.
+    pub run: String,
+    /// Send the conversation as JSON on stdin instead of a text transcript.
+    pub json: bool,
+}
+
+impl Default for CommandCfg {
+    fn default() -> Self {
+        Self {
+            run: String::new(),
+            json: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    /// claude | openai | gemini | command
+    pub provider: String,
+    pub system: Option<String>,
+    pub claude: ProviderCfg,
+    pub openai: ProviderCfg,
+    pub gemini: ProviderCfg,
+    pub command: CommandCfg,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            provider: "claude".into(),
+            system: Some("You are Nano, a concise, friendly desktop assistant.".into()),
+            claude: Default::default(),
+            openai: Default::default(),
+            gemini: Default::default(),
+            command: Default::default(),
+        }
+    }
+}
+
+pub fn default_path() -> Option<PathBuf> {
+    dirs::config_dir().map(|d| d.join("nano-ai").join("config.toml"))
+}
+
+impl Config {
+    pub fn parse(s: &str) -> Result<Self> {
+        Ok(toml::from_str(s)?)
+    }
+
+    /// Load from `path`, or the default location; a missing default file yields defaults.
+    pub fn load(path: Option<&Path>) -> Result<Self> {
+        let (p, explicit) = match path {
+            Some(p) => (Some(p.to_path_buf()), true),
+            None => (default_path(), false),
+        };
+        match p {
+            Some(p) if p.exists() || explicit => {
+                let text = std::fs::read_to_string(&p)
+                    .with_context(|| format!("reading config {}", p.display()))?;
+                Self::parse(&text).with_context(|| format!("parsing config {}", p.display()))
+            }
+            _ => Ok(Self::default()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults() {
+        let c = Config::parse("").unwrap();
+        assert_eq!(c.provider, "claude");
+        assert!(c.command.run.is_empty());
+    }
+
+    #[test]
+    fn parses_sections() {
+        let c = Config::parse(
+            r#"
+provider = "command"
+[openai]
+model = "gpt-x"
+[command]
+run = "my-llm --fast"
+json = true
+"#,
+        )
+        .unwrap();
+        assert_eq!(c.provider, "command");
+        assert_eq!(c.openai.model.as_deref(), Some("gpt-x"));
+        assert!(c.command.json);
+    }
+
+    #[test]
+    fn missing_explicit_file_errors() {
+        assert!(Config::load(Some(Path::new("/nonexistent/nano.toml"))).is_err());
+    }
+}
