@@ -9,6 +9,9 @@ use crate::config::Config;
 use crate::message::Message;
 use anyhow::{anyhow, bail, Result};
 
+pub const CLAUDE_ACCOUNT_CMD: &str = "claude -p";
+pub const CHATGPT_ACCOUNT_CMD: &str = "codex exec -";
+
 pub trait Provider {
     /// Send the conversation (system prompt separate) and return the reply text.
     fn chat(&self, system: Option<&str>, messages: &[Message]) -> Result<String>;
@@ -60,6 +63,18 @@ pub fn build(config: &Config) -> Result<Box<dyn Provider>> {
                     .unwrap_or_else(|| gemini::DEFAULT_URL.into()),
             )))
         }
+        "google-account" => {
+            let c = &config.gemini;
+            Ok(Box::new(gemini::Gemini::with_auth(
+                gemini::Auth::Bearer(crate::auth::access_token(&config.google)?),
+                c.model.clone().unwrap_or_else(|| gemini::DEFAULT_MODEL.into()),
+                c.base_url.clone().unwrap_or_else(|| gemini::DEFAULT_URL.into()),
+            )))
+        }
+        // Claude / ChatGPT accounts: use the vendor's own CLI, which holds your
+        // signed-in session. Nano.AI never sees those credentials.
+        "claude-account" => Ok(Box::new(command::Command::new(CLAUDE_ACCOUNT_CMD.into(), false))),
+        "chatgpt-account" => Ok(Box::new(command::Command::new(CHATGPT_ACCOUNT_CMD.into(), false))),
         "command" => {
             let c = &config.command;
             if c.run.trim().is_empty() {
@@ -67,7 +82,7 @@ pub fn build(config: &Config) -> Result<Box<dyn Provider>> {
             }
             Ok(Box::new(command::Command::new(c.run.clone(), c.json)))
         }
-        other => bail!("unknown provider \"{other}\" (use claude, openai, gemini or command)"),
+        other => bail!("unknown provider \"{other}\" (use claude, openai, gemini, command, claude-account, chatgpt-account or google-account)"),
     }
 }
 

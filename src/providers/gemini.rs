@@ -6,16 +6,26 @@ use serde_json::{json, Value};
 pub const DEFAULT_MODEL: &str = "gemini-2.0-flash";
 pub const DEFAULT_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
 
+pub enum Auth {
+    ApiKey(String),
+    /// OAuth access token from a Google account sign-in.
+    Bearer(String),
+}
+
 pub struct Gemini {
-    key: String,
+    auth: Auth,
     model: String,
     base_url: String,
 }
 
 impl Gemini {
     pub fn new(key: String, model: String, base_url: String) -> Self {
+        Self::with_auth(Auth::ApiKey(key), model, base_url)
+    }
+
+    pub fn with_auth(auth: Auth, model: String, base_url: String) -> Self {
         Self {
-            key,
+            auth,
             model,
             base_url,
         }
@@ -54,11 +64,12 @@ impl Provider for Gemini {
             self.base_url.trim_end_matches('/'),
             self.model
         );
-        let resp = http()?
-            .post(url)
-            .header("x-goog-api-key", &self.key)
-            .json(&self.request_body(system, messages))
-            .send()?;
+        let req = http()?.post(url);
+        let req = match &self.auth {
+            Auth::ApiKey(k) => req.header("x-goog-api-key", k),
+            Auth::Bearer(t) => req.bearer_auth(t),
+        };
+        let resp = req.json(&self.request_body(system, messages)).send()?;
         Self::parse_response(&check(resp)?)
     }
     fn name(&self) -> String {

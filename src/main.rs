@@ -1,4 +1,7 @@
+mod auth;
 mod config;
+#[cfg(feature = "gui")]
+mod gui;
 mod message;
 mod providers;
 
@@ -17,7 +20,7 @@ struct Cli {
     /// Config file (default: ~/.config/nano-ai/config.toml)
     #[arg(long, global = true)]
     config: Option<PathBuf>,
-    /// Provider: claude, openai, gemini or command
+    /// Provider: claude, openai, gemini, command, claude-account, chatgpt-account, google-account
     #[arg(short, long, global = true)]
     provider: Option<String>,
     /// Model name (for the chosen provider)
@@ -34,8 +37,17 @@ struct Cli {
 enum Action {
     /// Ask a single question and print the answer
     Ask { prompt: Vec<String> },
-    /// Interactive chat (default)
+    /// Sign in to an account: google | claude | chatgpt
+    Login { service: String },
+    /// Sign out of an account: google | claude | chatgpt
+    Logout { service: String },
+    /// Show which accounts are available
+    Accounts,
+    /// Interactive chat in the terminal
     Chat,
+    /// Graphical desktop window (default)
+    #[cfg(feature = "gui")]
+    Gui,
 }
 
 fn apply_overrides(cfg: &mut Config, cli: &Cli) {
@@ -53,6 +65,58 @@ fn apply_overrides(cfg: &mut Config, cli: &Cli) {
             "gemini" | "google" => cfg.gemini.model = Some(m.clone()),
             _ => {}
         }
+    }
+}
+
+fn on_path(bin: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).any(|d| d.join(bin).is_file()))
+        .unwrap_or(false)
+}
+
+fn account_action(action: &Action, cfg: &Config) -> Result<()> {
+    let run = |bin: &str, args: &[&str]| -> Result<()> {
+        anyhow::ensure!(on_path(bin), "`{bin}` is not installed or not on PATH");
+        let st = std::process::Command::new(bin).args(args).status()?;
+        anyhow::ensure!(st.success(), "`{bin}` exited with {st}");
+        Ok(())
+    };
+    match action {
+        Action::Login { service } => match service.as_str() {
+            "google" => {
+                auth::login(&cfg.google)?;
+                println!("Signed in to Google. Use it with: nano-ai -p google-account");
+                Ok(())
+            }
+            "claude" => {
+                anyhow::ensure!(on_path("claude"), "install Claude Code (`claude`) first");
+                println!("Run `claude` and use /login to sign in with your Claude account, then: nano-ai -p claude-account");
+                Ok(())
+            }
+            "chatgpt" => {
+                run("codex", &["login"])?;
+                println!("Use it with: nano-ai -p chatgpt-account");
+                Ok(())
+            }
+            s => anyhow::bail!("unknown service \"{s}\" (google, claude, chatgpt)"),
+        },
+        Action::Logout { service } => match service.as_str() {
+            "google" => auth::logout(),
+            "chatgpt" => run("codex", &["logout"]),
+            "claude" => {
+                println!("Run `claude` and use /logout.");
+                Ok(())
+            }
+            s => anyhow::bail!("unknown service \"{s}\" (google, claude, chatgpt)"),
+        },
+        Action::Accounts => {
+            let yn = |b: bool| if b { "yes" } else { "no" };
+            println!("google   signed in: {}", yn(auth::signed_in()));
+            println!("claude   `claude` CLI found: {}", yn(on_path("claude")));
+            println!("chatgpt  `codex` CLI found: {}", yn(on_path("codex")));
+            Ok(())
+        }
+        _ => unreachable!(),
     }
 }
 
@@ -98,8 +162,24 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut cfg = Config::load(cli.config.as_deref())?;
     apply_overrides(&mut cfg, &cli);
+    #[cfg(feature = "gui")]
+    let default_action = Action::Gui;
+    #[cfg(not(feature = "gui"))]
+    let default_action = Action::Chat;
+    let action = cli.action.unwrap_or(default_action);
+    if matches!(
+        action,
+        Action::Login { .. } | Action::Logout { .. } | Action::Accounts
+    ) {
+        return account_action(&action, &cfg);
+    }
+    // The window can start without a working provider so it can be picked there.
+    #[cfg(feature = "gui")]
+    if matches!(action, Action::Gui) {
+        return gui::run(cfg);
+    }
     let provider = providers::build(&cfg)?;
-    match cli.action.unwrap_or(Action::Chat) {
+    match action {
         Action::Ask { prompt } => {
             let q = prompt.join(" ");
             println!(
@@ -108,6 +188,9 @@ fn main() -> Result<()> {
             );
             Ok(())
         }
+        Action::Login { .. } | Action::Logout { .. } | Action::Accounts => unreachable!(),
         Action::Chat => repl(provider.as_ref(), cfg.system.as_deref()),
+        #[cfg(feature = "gui")]
+        Action::Gui => unreachable!(),
     }
 }

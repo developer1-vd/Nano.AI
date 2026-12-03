@@ -5,11 +5,19 @@ edition = "2021"
 description = "Tiny desktop AI assistant: connect a model provider (Claude, OpenAI, Gemini) or point to any LLM via a command"
 license = "MIT"
 
+[features]
+default = ["gui"]
+gui = ["dep:eframe"]
+
 [dependencies]
 anyhow = "1"
+base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 dirs = "5"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"], optional = true }
+rand = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 toml = "0.8"

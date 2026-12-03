@@ -11,10 +11,24 @@ Voice is **not** included yet — it will be added once it works with passing te
 | Gemini   | `-p gemini`  | `GEMINI_API_KEY`    | `gemini-2.0-flash` |
 | Any local LLM via a command | `-c "<cmd>"` | – | – |
 
+## Accounts
+| Account | How it works | Setup |
+|---------|--------------|-------|
+| **Google** (`-p google-account`) | OAuth 2.0 + PKCE sign-in in your browser, used with the Gemini API | Create a Google Cloud OAuth client of type *Desktop app*, put it in `[google] client_id/client_secret` (or `GOOGLE_CLIENT_ID/SECRET`), then `nano-ai login google` (or the **Sign in with Google** button) |
+| **Claude** (`-p claude-account`) | Runs the official `claude -p` CLI, which uses your signed-in Claude account | Install Claude Code, run `claude` and `/login` |
+| **ChatGPT** (`-p chatgpt-account`) | Runs the official `codex exec -` CLI, which uses your signed-in ChatGPT account | Install Codex CLI, then `nano-ai login chatgpt` |
+
+Anthropic and OpenAI don't offer third-party apps a sign-in for consumer accounts, so Claude/ChatGPT
+accounts go through their own CLIs; Nano.AI never sees those credentials. Google tokens are stored in
+`~/.config/nano-ai/google_tokens.json` (mode 600). `nano-ai accounts` shows what's available.
+
 ## Usage
+Running `nano-ai` with no subcommand opens the desktop window (pick a provider at the top, type at the bottom).
+On Linux it needs the usual X11/Wayland + OpenGL libraries (e.g. `libxkbcommon-x11-0`).
+Build without the window with `cargo build --no-default-features`.
 ```bash
 cargo run --release -- ask "what's a good name for a cat?"   # one-shot
-cargo run --release -- -p gemini chat                         # interactive (default)
+cargo run --release -- -p gemini chat                         # interactive in the terminal
 cargo run --release -- -c "./my-rust-llm --model tiny.gguf"   # point at your own LLM
 ```
 In chat: `/clear` resets the conversation, `/exit` quits.

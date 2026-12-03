@@ -10,6 +10,15 @@ pub struct ProviderCfg {
     pub base_url: Option<String>,
 }
 
+/// Your own Google Cloud OAuth "Desktop app" client, for Google account sign-in.
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(default)]
+pub struct GoogleCfg {
+    pub client_id: Option<String>,
+    pub client_secret: Option<String>,
+    pub scopes: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct CommandCfg {
@@ -31,12 +40,13 @@ impl Default for CommandCfg {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// claude | openai | gemini | command
+    /// claude | openai | gemini | command | claude-account | chatgpt-account | google-account
     pub provider: String,
     pub system: Option<String>,
     pub claude: ProviderCfg,
     pub openai: ProviderCfg,
     pub gemini: ProviderCfg,
+    pub google: GoogleCfg,
     pub command: CommandCfg,
 }
 
@@ -48,6 +58,7 @@ impl Default for Config {
             claude: Default::default(),
             openai: Default::default(),
             gemini: Default::default(),
+            google: Default::default(),
             command: Default::default(),
         }
     }
@@ -106,6 +117,8 @@ json = true
         assert_eq!(c.provider, "command");
         assert_eq!(c.openai.model.as_deref(), Some("gpt-x"));
         assert!(c.command.json);
+        let g = Config::parse("[google]\nclient_id = \"abc\"").unwrap();
+        assert_eq!(g.google.client_id.as_deref(), Some("abc"));
     }
 
     #[test]
