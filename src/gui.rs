@@ -94,6 +94,7 @@ pub struct NanoApp {
     /// Result of a background Google sign-in.
     signin: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     signin_msg: Option<String>,
+    want_focus: bool,
 }
 
 const PROVIDERS: [(&str, &str); 7] = [
@@ -114,6 +115,7 @@ impl NanoApp {
             restore: None,
             signin: None,
             signin_msg: None,
+            want_focus: true,
         }
     }
 
@@ -189,48 +191,104 @@ impl NanoApp {
             .stick_to_bottom(true)
             .show(ui, |ui| {
                 if self.state.history.is_empty() && !self.state.busy() {
-                    ui.add_space(40.0);
+                    ui.add_space(70.0);
                     ui.vertical_centered(|ui| {
-                        ui.heading("Hi, I'm Nano.");
-                        ui.label("Ask me anything.");
+                        ui.label(
+                            egui::RichText::new("Hi, I'm Nano.")
+                                .size(30.0)
+                                .color(egui::Color32::from_gray(235)),
+                        );
+                        ui.label(
+                            egui::RichText::new("What can I help with?")
+                                .size(17.0)
+                                .color(egui::Color32::from_gray(130)),
+                        );
                     });
                 }
                 for m in &self.state.history {
-                    let mine = m.role == Role::User;
-                    let layout = if mine {
-                        egui::Layout::right_to_left(egui::Align::TOP)
-                    } else {
-                        egui::Layout::left_to_right(egui::Align::TOP)
-                    };
-                    ui.with_layout(layout, |ui| {
-                        let fill = if mine {
-                            ui.visuals().selection.bg_fill
-                        } else {
-                            ui.visuals().faint_bg_color
-                        };
-                        egui::Frame::group(ui.style()).fill(fill).show(ui, |ui| {
-                            ui.set_max_width(ui.available_width() * 0.8);
-                            ui.add(egui::Label::new(&m.content).selectable(true).wrap());
+                    ui.add_space(10.0);
+                    if m.role == Role::User {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&m.content)
+                                        .size(15.0)
+                                        .color(egui::Color32::from_gray(140)),
+                                )
+                                .selectable(true),
+                            );
                         });
-                    });
-                    ui.add_space(4.0);
-                }
-                if self.state.busy() {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label("thinking…");
-                    });
+                    } else {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(&m.content)
+                                    .size(21.0)
+                                    .color(egui::Color32::from_gray(240)),
+                            )
+                            .selectable(true),
+                        );
+                    }
                 }
                 if let Some(e) = &self.state.error {
-                    ui.colored_label(ui.visuals().error_fg_color, format!("Error: {e}"));
+                    ui.add_space(10.0);
+                    ui.colored_label(egui::Color32::from_rgb(255, 120, 120), e);
                 }
             });
+    }
+}
+
+/// Soft, drifting multicolour glow in the style of Siri's orb.
+fn draw_orb(painter: &egui::Painter, c: egui::Pos2, r: f32, t: f32, busy: bool) {
+    const BLOBS: [([u8; 3], f32, f32, f32); 5] = [
+        ([60, 200, 255], 0.9, 0.0, 0.34),
+        ([150, 90, 255], 1.1, 1.4, 0.38),
+        ([255, 80, 170], 0.8, 2.9, 0.32),
+        ([255, 150, 60], 1.0, 4.2, 0.30),
+        ([70, 110, 255], 1.2, 5.3, 0.36),
+    ];
+    let (speed, pulse) = if busy {
+        (3.0, 1.0 + 0.07 * (t * 6.0).sin())
+    } else {
+        (1.0, 1.0 + 0.02 * (t * 1.5).sin())
+    };
+    let r = r * pulse;
+    // outer halo
+    for k in 0..14 {
+        let f = k as f32 / 14.0;
+        let a = (10.0 * (1.0 - f)) as u8;
+        painter.circle_filled(
+            c,
+            r * (1.55 - 0.55 * f),
+            egui::Color32::from_rgba_unmultiplied(120, 120, 255, a),
+        );
+    }
+    for (rgb, s, ph, orbit) in BLOBS {
+        let ang = t * s * speed * 0.8 + ph;
+        let p = c + egui::vec2(ang.cos(), (ang * 1.3).sin()) * r * orbit;
+        for k in 0..12 {
+            let f = k as f32 / 12.0;
+            let rad = r * (0.78 - 0.5 * f);
+            painter.circle_filled(
+                p,
+                rad,
+                egui::Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], 16),
+            );
+        }
+    }
+    for k in 0..8 {
+        let f = k as f32 / 8.0;
+        painter.circle_filled(
+            c,
+            r * (0.38 - 0.3 * f),
+            egui::Color32::from_rgba_unmultiplied(255, 255, 255, 18),
+        );
     }
 }
 
 impl eframe::App for NanoApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if self.state.poll() {
+            self.want_focus = true;
             if self.state.error.is_some() {
                 if let Some(t) = self.restore.take() {
                     self.input = t;
@@ -246,45 +304,65 @@ impl eframe::App for NanoApp {
             }
         }
         let ctx = ui.ctx().clone();
-        egui::Panel::top("top").show(ui, |ui| {
-            ui.add_space(4.0);
-            self.top_bar(ui);
-            if let Some(m) = &self.signin_msg {
-                ui.label(m);
-            }
-            ui.add_space(4.0);
-        });
-        egui::Panel::bottom("input").show(ui, |ui| {
-            ui.add_space(6.0);
-            let mut send = false;
-            ui.horizontal(|ui| {
-                let w = ui.available_width() - 70.0;
-                let r = ui.add_enabled(
-                    !self.state.busy(),
-                    egui::TextEdit::multiline(&mut self.input)
-                        .hint_text("Message Nano — Enter to send, Shift+Enter for newline")
-                        .desired_rows(2)
-                        .desired_width(w),
+        let time = ui.input(|i| i.time) as f32;
+        ctx.request_repaint(); // keep the orb animating
+        let bg = egui::Color32::from_rgb(10, 10, 18);
+        let busy = self.state.busy();
+
+        egui::Panel::bottom("dock")
+            .frame(egui::Frame::new().fill(bg).inner_margin(14.0))
+            .show_separator_line(false)
+            .show(ui, |ui| {
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width(), 150.0),
+                    egui::Sense::hover(),
                 );
-                let enter = r.has_focus()
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter) && !i.modifiers.shift);
-                if enter {
-                    // drop the newline the text box just inserted
-                    while self.input.ends_with('\n') {
-                        self.input.pop();
-                    }
+                draw_orb(&ui.painter_at(rect), rect.center(), 40.0, time, busy);
+                ui.add_space(6.0);
+                ui.visuals_mut().extreme_bg_color = egui::Color32::from_rgb(24, 24, 38);
+                let wd = &mut ui.visuals_mut().widgets;
+                for w in [&mut wd.inactive, &mut wd.hovered, &mut wd.active] {
+                    w.corner_radius = egui::CornerRadius::same(24);
                 }
-                send = enter
-                    || ui
-                        .add_enabled(!self.state.busy(), egui::Button::new("Send"))
-                        .clicked();
+                ui.visuals_mut().selection.stroke.color = egui::Color32::from_rgb(120, 140, 255);
+                let r = ui.add_enabled(
+                    !busy,
+                    egui::TextEdit::singleline(&mut self.input)
+                        .hint_text("Ask Nano…")
+                        .font(egui::FontId::proportional(17.0))
+                        .margin(egui::Margin::symmetric(16, 10))
+                        .desired_width(f32::INFINITY),
+                );
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    self.submit(&ctx);
+                    self.want_focus = true;
+                }
+                if self.want_focus && !busy {
+                    r.request_focus();
+                    self.want_focus = false;
+                }
             });
-            if send {
-                self.submit(&ctx);
-            }
-            ui.add_space(6.0);
-        });
-        egui::CentralPanel::default().show(ui, |ui| self.messages(ui));
+
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(bg)
+                    .inner_margin(egui::Margin::symmetric(20, 10)),
+            )
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+                        ui.menu_button("Settings", |ui| {
+                            ui.set_min_width(260.0);
+                            self.top_bar(ui);
+                            if let Some(m) = &self.signin_msg {
+                                ui.label(m);
+                            }
+                        });
+                    });
+                });
+                self.messages(ui);
+            });
     }
 }
 
@@ -292,7 +370,7 @@ pub fn run(cfg: Config) -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Nano.AI")
-            .with_inner_size([480.0, 640.0])
+            .with_inner_size([440.0, 640.0])
             .with_min_inner_size([320.0, 360.0]),
         ..Default::default()
     };
