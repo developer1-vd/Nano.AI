@@ -178,6 +178,11 @@ impl NanoApp {
                         self.signin_msg = Some("Waiting for the browser…".into());
                     }
                 }
+                if ui.button("Open Servo").clicked() {
+                    if let Err(e) = crate::plugins::launch(&self.state.cfg, "servo", &[]) {
+                        self.signin_msg = Some(format!("{e:#}"));
+                    }
+                }
                 if ui.button("New chat").clicked() {
                     self.state.clear();
                 }

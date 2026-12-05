@@ -48,6 +48,8 @@ pub struct Config {
     pub gemini: ProviderCfg,
     pub google: GoogleCfg,
     pub command: CommandCfg,
+    /// Plugin name -> command to launch it (default: the name itself, from PATH).
+    pub plugins: std::collections::HashMap<String, String>,
 }
 
 impl Default for Config {
@@ -60,6 +62,7 @@ impl Default for Config {
             gemini: Default::default(),
             google: Default::default(),
             command: Default::default(),
+            plugins: Default::default(),
         }
     }
 }

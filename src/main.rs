@@ -3,6 +3,7 @@ mod config;
 #[cfg(feature = "gui")]
 mod gui;
 mod message;
+mod plugins;
 mod providers;
 
 use anyhow::Result;
@@ -41,6 +42,8 @@ enum Action {
     Login { service: String },
     /// Sign out of an account: google | claude | chatgpt
     Logout { service: String },
+    /// Launch a plugin, e.g. `nano-ai plugin servo /path/to/project`
+    Plugin { name: String, args: Vec<String> },
     /// Show which accounts are available
     Accounts,
     /// Interactive chat in the terminal
@@ -173,6 +176,9 @@ fn main() -> Result<()> {
     ) {
         return account_action(&action, &cfg);
     }
+    if let Action::Plugin { name, args } = &action {
+        return plugins::launch(&cfg, name, args);
+    }
     // The window can start without a working provider so it can be picked there.
     #[cfg(feature = "gui")]
     if matches!(action, Action::Gui) {
@@ -188,7 +194,9 @@ fn main() -> Result<()> {
             );
             Ok(())
         }
-        Action::Login { .. } | Action::Logout { .. } | Action::Accounts => unreachable!(),
+        Action::Login { .. } | Action::Logout { .. } | Action::Accounts | Action::Plugin { .. } => {
+            unreachable!()
+        }
         Action::Chat => repl(provider.as_ref(), cfg.system.as_deref()),
         #[cfg(feature = "gui")]
         Action::Gui => unreachable!(),

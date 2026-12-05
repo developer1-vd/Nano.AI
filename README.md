@@ -55,6 +55,11 @@ run = "./my-rust-llm --fast"
 json = false
 ```
 
+## Plugins
+Nano launches plugins as separate programs: `nano-ai plugin servo /path/to/project`, or **Open Servo** in the window's Settings menu.
+[Servo](https://github.com/developer1-vd/Servo.AI) is the coding-assistant plugin. Point Nano at it with
+`[plugins] servo = "/path/to/servo"` in the config (default: `servo` on your PATH).
+
 ## Development
 ```bash
 cargo test
