@@ -1,7 +1,7 @@
 # Nano.AI
 lil desktop ai assistant like siri but you can connect to a model provider or point to a LLM written in Rust (RS)
 
-Voice is **not** included yet — it will be added once it works with passing tests.
+Voice is **optional** and off by default (see [Voice](#voice)).
 
 ## Backends
 | Provider | Flag | API key env var | Default model |
@@ -54,6 +54,20 @@ model = "gemini-2.0-flash"
 run = "./my-rust-llm --fast"
 json = false
 ```
+
+## Voice
+Off by default. Turn it on in the config:
+```toml
+[voice]
+enabled = true     # shows a "Speak" button; `nano-ai listen` prints what you say
+speak = true       # also read replies aloud
+seconds = 6        # how long to record per question
+stt = "openai"     # Whisper API (uses OPENAI_API_KEY) — or a local command, e.g. "whisper-cli -m model.bin -f {file} -nt"
+# record = "arecord -q -f S16_LE -r 16000 -c 1 -d {secs} {file}"   # default: first of arecord / sox / ffmpeg found
+# tts = "espeak-ng"                                                  # text arrives on stdin; default: espeak-ng / spd-say / say / PowerShell
+```
+No audio libraries are linked: Nano uses the recorder and speech tools already on your machine (or the commands you set), and with `stt`
+set to a local command nothing leaves your computer. Click **Speak**, talk, and Nano sends what it heard.
 
 ## Plugins
 Nano launches plugins as separate programs: `nano-ai plugin servo /path/to/project`, or **Open Servo** in the window's Settings menu.

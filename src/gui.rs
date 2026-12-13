@@ -95,6 +95,9 @@ pub struct NanoApp {
     signin: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     signin_msg: Option<String>,
     want_focus: bool,
+    /// In-flight microphone capture + transcription.
+    listening: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    voice_msg: Option<String>,
 }
 
 const PROVIDERS: [(&str, &str); 7] = [
@@ -116,6 +119,8 @@ impl NanoApp {
             signin: None,
             signin_msg: None,
             want_focus: true,
+            listening: None,
+            voice_msg: None,
         }
     }
 
@@ -300,6 +305,28 @@ impl eframe::App for NanoApp {
                 }
             } else {
                 self.restore = None;
+                let cfg = self.state.cfg.clone();
+                if cfg.voice.enabled && cfg.voice.speak {
+                    if let Some(m) = self.state.history.last() {
+                        let text = m.content.clone();
+                        std::thread::spawn(move || {
+                            let _ = crate::voice::speak(&cfg, &text);
+                        });
+                    }
+                }
+            }
+        }
+        let ctx0 = ui.ctx().clone();
+        let heard = self.listening.as_ref().and_then(|rx| rx.try_recv().ok());
+        if let Some(r) = heard {
+            self.listening = None;
+            match r {
+                Ok(text) => {
+                    self.voice_msg = None;
+                    self.input = text;
+                    self.submit(&ctx0);
+                }
+                Err(e) => self.voice_msg = Some(e),
             }
         }
         if let Some(rx) = &self.signin {
@@ -313,6 +340,7 @@ impl eframe::App for NanoApp {
         ctx.request_repaint(); // keep the orb animating
         let bg = egui::Color32::from_rgb(10, 10, 18);
         let busy = self.state.busy();
+        let listening = self.listening.is_some();
 
         egui::Panel::bottom("dock")
             .frame(egui::Frame::new().fill(bg).inner_margin(14.0))
@@ -322,7 +350,13 @@ impl eframe::App for NanoApp {
                     egui::vec2(ui.available_width(), 150.0),
                     egui::Sense::hover(),
                 );
-                draw_orb(&ui.painter_at(rect), rect.center(), 40.0, time, busy);
+                draw_orb(
+                    &ui.painter_at(rect),
+                    rect.center(),
+                    40.0,
+                    time,
+                    busy || listening,
+                );
                 ui.add_space(6.0);
                 ui.visuals_mut().extreme_bg_color = egui::Color32::from_rgb(24, 24, 38);
                 let wd = &mut ui.visuals_mut().widgets;
@@ -345,6 +379,33 @@ impl eframe::App for NanoApp {
                 if self.want_focus && !busy {
                     r.request_focus();
                     self.want_focus = false;
+                }
+                if self.state.cfg.voice.enabled {
+                    ui.add_space(4.0);
+                    ui.vertical_centered(|ui| {
+                        let label = if listening {
+                            format!("Listening… ({}s)", self.state.cfg.voice.seconds)
+                        } else {
+                            "Speak".to_string()
+                        };
+                        if ui
+                            .add_enabled(!busy && !listening, egui::Button::new(label))
+                            .clicked()
+                        {
+                            let (tx, rx) = channel();
+                            let (cfg, ctx) = (self.state.cfg.clone(), ctx.clone());
+                            std::thread::spawn(move || {
+                                let _ = tx
+                                    .send(crate::voice::listen(&cfg).map_err(|e| format!("{e:#}")));
+                                ctx.request_repaint();
+                            });
+                            self.listening = Some(rx);
+                            self.voice_msg = None;
+                        }
+                        if let Some(m) = &self.voice_msg {
+                            ui.colored_label(egui::Color32::from_rgb(255, 120, 120), m);
+                        }
+                    });
                 }
             });
 

@@ -50,6 +50,40 @@ pub struct Config {
     pub command: CommandCfg,
     /// Plugin name -> command to launch it (default: the name itself, from PATH).
     pub plugins: std::collections::HashMap<String, String>,
+    pub voice: VoiceCfg,
+}
+
+/// Optional voice: speak to Nano and/or have replies read aloud. Off by default.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct VoiceCfg {
+    /// Show the mic button / allow `nano-ai listen`.
+    pub enabled: bool,
+    /// Read replies aloud.
+    pub speak: bool,
+    /// Seconds to record per question.
+    pub seconds: u32,
+    /// Recorder command template using `{file}` and `{secs}` (default: arecord/sox/ffmpeg if found).
+    pub record: Option<String>,
+    /// "openai" (Whisper API) or a command template using `{file}` that prints the transcript.
+    pub stt: String,
+    pub stt_model: String,
+    /// Text-to-speech command; the reply is written to its stdin (default: espeak-ng/spd-say/say/PowerShell).
+    pub tts: Option<String>,
+}
+
+impl Default for VoiceCfg {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            speak: false,
+            seconds: 6,
+            record: None,
+            stt: "openai".into(),
+            stt_model: "whisper-1".into(),
+            tts: None,
+        }
+    }
 }
 
 impl Default for Config {
@@ -63,6 +97,7 @@ impl Default for Config {
             google: Default::default(),
             command: Default::default(),
             plugins: Default::default(),
+            voice: Default::default(),
         }
     }
 }

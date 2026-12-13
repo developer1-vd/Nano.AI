@@ -5,6 +5,7 @@ mod gui;
 mod message;
 mod plugins;
 mod providers;
+mod voice;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -44,6 +45,8 @@ enum Action {
     Logout { service: String },
     /// Launch a plugin, e.g. `nano-ai plugin servo /path/to/project`
     Plugin { name: String, args: Vec<String> },
+    /// Record from the microphone and print what you said (needs [voice] enabled)
+    Listen,
     /// Show which accounts are available
     Accounts,
     /// Interactive chat in the terminal
@@ -123,7 +126,16 @@ fn account_action(action: &Action, cfg: &Config) -> Result<()> {
     }
 }
 
-fn repl(p: &dyn Provider, system: Option<&str>) -> Result<()> {
+fn say(cfg: &Config, text: &str) {
+    if cfg.voice.enabled && cfg.voice.speak {
+        if let Err(e) = voice::speak(cfg, text) {
+            eprintln!("voice: {e:#}");
+        }
+    }
+}
+
+fn repl(p: &dyn Provider, cfg: &Config) -> Result<()> {
+    let system = cfg.system.as_deref();
     println!(
         "Nano.AI using {} — type /exit to quit, /clear to reset.",
         p.name()
@@ -150,6 +162,7 @@ fn repl(p: &dyn Provider, system: Option<&str>) -> Result<()> {
         match p.chat(system, &history) {
             Ok(reply) => {
                 println!("nano> {reply}");
+                say(cfg, &reply);
                 history.push(Message::assistant(reply));
             }
             Err(e) => {
@@ -176,6 +189,10 @@ fn main() -> Result<()> {
     ) {
         return account_action(&action, &cfg);
     }
+    if matches!(action, Action::Listen) {
+        println!("{}", voice::listen(&cfg)?);
+        return Ok(());
+    }
     if let Action::Plugin { name, args } = &action {
         return plugins::launch(&cfg, name, args);
     }
@@ -188,16 +205,19 @@ fn main() -> Result<()> {
     match action {
         Action::Ask { prompt } => {
             let q = prompt.join(" ");
-            println!(
-                "{}",
-                provider.chat(cfg.system.as_deref(), &[Message::user(q)])?
-            );
+            let reply = provider.chat(cfg.system.as_deref(), &[Message::user(q)])?;
+            println!("{reply}");
+            say(&cfg, &reply);
             Ok(())
         }
-        Action::Login { .. } | Action::Logout { .. } | Action::Accounts | Action::Plugin { .. } => {
+        Action::Login { .. }
+        | Action::Logout { .. }
+        | Action::Accounts
+        | Action::Plugin { .. }
+        | Action::Listen => {
             unreachable!()
         }
-        Action::Chat => repl(provider.as_ref(), cfg.system.as_deref()),
+        Action::Chat => repl(provider.as_ref(), &cfg),
         #[cfg(feature = "gui")]
         Action::Gui => unreachable!(),
     }
