@@ -78,6 +78,14 @@ Nano launches plugins as separate programs: `nano-ai plugin servo /path/to/proje
 [Servo](https://github.com/developer1-vd/Servo.AI) is the coding-assistant plugin. Point Nano at it with
 `[plugins] servo = "/path/to/servo"` in the config (default: `servo` on your PATH).
 
+## Install on Windows (winget)
+Releases are built by `.github/workflows/release.yml` when a `v*` tag is pushed: it publishes `nano-ai-vX.Y.Z-windows-x64.zip` and
+generates the winget manifest (`packaging/winget/make-manifest.sh`) for `developer1-vd.NanoAI`. Once that manifest is accepted into
+[winget-pkgs](https://github.com/microsoft/winget-pkgs):
+```powershell
+winget install developer1-vd.NanoAI
+```
+
 ## Development
 ```bash
 cargo test

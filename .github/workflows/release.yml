@@ -1,0 +1,48 @@
+name: release
+
+# Push a tag like v0.1.0 to build the Windows zip, publish a GitHub release,
+# and produce the winget manifest for it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        env:
+          # static CRT: no Visual C++ redistributable needed on the user's machine
+          RUSTFLAGS: "-C target-feature=+crt-static"
+        run: cargo build --release --locked
+
+      - name: Package
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          cp target/release/nano-ai.exe LICENSE README.md dist/
+          (cd dist && 7z a "../nano-ai-v$V-windows-x64.zip" ./*)
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes nano-ai-*-windows-x64.zip
+
+      - name: Generate winget manifest
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          packaging/winget/make-manifest.sh "$V" "winget/manifests/d/developer1-vd/NanoAI/$V" "nano-ai-v$V-windows-x64.zip"
+          { echo '### winget manifest'; echo '```yaml'; cat winget/manifests/d/developer1-vd/NanoAI/$V/*.installer.yaml; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifest
+          path: winget/manifests

@@ -3,7 +3,7 @@ name = "nano-ai"
 version = "0.1.0"
 edition = "2021"
 description = "Tiny desktop AI assistant: connect a model provider (Claude, OpenAI, Gemini) or point to any LLM via a command"
-license = "MIT"
+license-file = "LICENSE"
 
 [features]
 default = ["gui"]
