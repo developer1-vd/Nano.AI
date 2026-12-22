@@ -2,6 +2,7 @@
 
 use crate::config::Config;
 use crate::message::{Message, Role};
+use crate::pet::{Activity, Mood, Pet};
 use crate::providers;
 use anyhow::Result;
 use eframe::egui;
@@ -95,6 +96,8 @@ pub struct NanoApp {
     signin: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
     signin_msg: Option<String>,
     want_focus: bool,
+    pet: Pet,
+    replied_at: f64,
     /// In-flight microphone capture + transcription.
     listening: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     voice_msg: Option<String>,
@@ -119,6 +122,8 @@ impl NanoApp {
             signin: None,
             signin_msg: None,
             want_focus: true,
+            pet: Pet::new(0.0),
+            replied_at: f64::NEG_INFINITY,
             listening: None,
             voice_msg: None,
         }
@@ -195,6 +200,66 @@ impl NanoApp {
         });
     }
 
+    /// Bolt in a small strip with a speech bubble; click for a pat.
+    fn bolt_strip(&mut self, ui: &mut egui::Ui, t: f32, working: bool) {
+        use egui::{Color32, Stroke};
+        let now = t as f64;
+        let activity = if working {
+            Activity::Working
+        } else if self.state.error.is_some() {
+            Activity::Error
+        } else if now - self.replied_at < 5.0 {
+            Activity::Done
+        } else {
+            Activity::Idle
+        };
+        self.pet.update(now, activity);
+        let (rect, resp) =
+            ui.allocate_exact_size(egui::vec2(ui.available_width(), 78.0), egui::Sense::click());
+        if resp.clicked() {
+            self.pet.poke(now);
+        }
+        let p = ui.painter_at(rect);
+        draw_bolt(
+            &p,
+            egui::pos2(rect.left() + 40.0, rect.bottom() - 6.0),
+            0.8,
+            self.pet.mood(),
+            t,
+        );
+        if self.pet.speaking(now) {
+            let bx = rect.left() + 86.0;
+            let galley = p.layout(
+                self.pet.message().to_string(),
+                egui::FontId::proportional(13.0),
+                Color32::from_gray(225),
+                (rect.right() - bx - 24.0).max(80.0),
+            );
+            let bub = egui::Rect::from_min_size(
+                egui::pos2(bx, rect.center().y - galley.size().y / 2.0 - 8.0),
+                galley.size() + egui::vec2(20.0, 16.0),
+            );
+            let fill = Color32::from_rgb(27, 27, 40);
+            p.rect_filled(bub, 12.0, fill);
+            p.rect_stroke(
+                bub,
+                12.0,
+                Stroke::new(1.0, Color32::from_gray(60)),
+                egui::StrokeKind::Inside,
+            );
+            p.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(bub.left() - 8.0, bub.center().y),
+                    egui::pos2(bub.left() + 1.0, bub.center().y - 6.0),
+                    egui::pos2(bub.left() + 1.0, bub.center().y + 6.0),
+                ],
+                fill,
+                Stroke::NONE,
+            ));
+            p.galley(bub.min + egui::vec2(10.0, 8.0), galley, Color32::WHITE);
+        }
+    }
+
     fn messages(&self, ui: &mut egui::Ui) {
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -248,6 +313,171 @@ impl NanoApp {
 }
 
 /// Soft, drifting multicolour glow in the style of Siri's orb.
+/// Bolt, the little servo-bot, drawn at `base` (its feet) scaled by `sc`.
+fn draw_bolt(p: &egui::Painter, base: egui::Pos2, sc: f32, mood: Mood, t: f32) {
+    use egui::{vec2, Color32, Stroke};
+    const ORANGE: Color32 = Color32::from_rgb(255, 140, 40);
+    const STEEL: Color32 = Color32::from_rgb(120, 128, 142);
+    const GREEN: Color32 = Color32::from_rgb(80, 220, 130);
+    let v = |x: f32, y: f32| vec2(x * sc, y * sc);
+    let dy = match mood {
+        Mood::Happy => -(t * 9.0).sin().abs() * 14.0,
+        Mood::Busy => (t * 14.0).sin() * 1.5,
+        Mood::Content => (t * 2.0).sin() * 2.0,
+        Mood::Sad => 2.0,
+        Mood::Sleepy => (t * 1.0).sin() * 1.5,
+    };
+    let c = base + v(0.0, dy - 24.0);
+    p.rect_filled(
+        egui::Rect::from_center_size(base + v(0.0, 6.0), v(46.0 * (1.0 + dy / 90.0), 6.0)),
+        3.0 * sc,
+        Color32::from_black_alpha(90),
+    );
+    // antenna
+    let top = c + v((t * 3.0).sin() * 2.0, -34.0);
+    p.line_segment([c + v(0.0, -22.0), top], Stroke::new(2.0 * sc, STEEL));
+    let glow = match mood {
+        Mood::Happy => GREEN,
+        Mood::Sad => Color32::from_rgb(110, 150, 255),
+        Mood::Sleepy => Color32::from_gray(80),
+        _ => ORANGE,
+    };
+    let pulse = 0.6 + 0.4 * (t * if mood == Mood::Busy { 10.0 } else { 3.0 }).sin();
+    p.circle_filled(top, 7.0 * sc, glow.gamma_multiply(0.25 * pulse));
+    p.circle_filled(top, 3.5 * sc, glow);
+    // arms
+    let up = if mood == Mood::Happy {
+        -10.0 - (t * 9.0).sin().abs() * 4.0
+    } else {
+        6.0
+    };
+    for s in [-1.0f32, 1.0] {
+        p.line_segment(
+            [c + v(27.0 * s, 4.0), c + v(36.0 * s, up)],
+            Stroke::new(4.0 * sc, STEEL),
+        );
+        p.circle_filled(c + v(36.0 * s, up), 4.0 * sc, STEEL);
+    }
+    // body + face plate
+    let body = egui::Rect::from_center_size(c, v(56.0, 46.0));
+    p.rect_filled(body, 14.0 * sc, ORANGE);
+    p.rect_stroke(
+        body,
+        14.0 * sc,
+        Stroke::new(2.0 * sc, Color32::from_rgb(200, 100, 20)),
+        egui::StrokeKind::Inside,
+    );
+    let face = egui::Rect::from_center_size(c + v(0.0, -2.0), v(44.0, 28.0));
+    p.rect_filled(face, 10.0 * sc, Color32::from_rgb(20, 22, 28));
+    // eyes
+    let blink = (t % 4.0) < 0.12;
+    for dx in [-9.0f32, 9.0] {
+        let e = face.center() + v(dx, -3.0);
+        let w = Stroke::new(2.5 * sc, GREEN);
+        match mood {
+            Mood::Happy => {
+                p.line_segment([e + v(-4.5, 2.5), e + v(0.0, -2.5)], w);
+                p.line_segment([e + v(0.0, -2.5), e + v(4.5, 2.5)], w);
+            }
+            Mood::Sleepy => {
+                p.line_segment([e + v(-4.0, 1.0), e + v(4.0, 1.0)], w);
+            }
+            _ if blink => {
+                p.line_segment([e + v(-4.0, 0.0), e + v(4.0, 0.0)], w);
+            }
+            Mood::Busy => {
+                let look = (t * 3.0).sin() * 2.5;
+                p.rect_filled(
+                    egui::Rect::from_center_size(e + v(look, 0.0), v(6.0, 6.0)),
+                    1.5 * sc,
+                    GREEN,
+                );
+            }
+            Mood::Sad => {
+                p.circle_filled(e + v(0.0, 1.0), 3.5 * sc, Color32::from_rgb(140, 170, 255));
+                p.line_segment(
+                    [
+                        e + v(-5.0 * dx.signum(), -7.0),
+                        e + v(4.0 * dx.signum(), -4.0),
+                    ],
+                    Stroke::new(1.5 * sc, STEEL),
+                );
+            }
+            Mood::Content => {
+                p.circle_filled(e, 3.5 * sc, GREEN);
+            }
+        }
+    }
+    // mouth
+    let m = face.center() + v(0.0, 8.0);
+    let line = Stroke::new(2.0 * sc, GREEN);
+    let curve = |half: f32, f: &dyn Fn(f32) -> f32| -> Vec<egui::Pos2> {
+        (0..=8)
+            .map(|i| {
+                let x = -half + 2.0 * half * i as f32 / 8.0;
+                m + v(x, f(x))
+            })
+            .collect()
+    };
+    match mood {
+        Mood::Happy => {
+            p.add(egui::Shape::line(curve(7.0, &|x| 1.5 - x * x / 14.0), line));
+        }
+        Mood::Sad => {
+            p.add(egui::Shape::line(curve(5.0, &|x| x * x / 10.0), line));
+        }
+        Mood::Sleepy => {
+            p.circle_stroke(m, 2.0 * sc, line);
+        }
+        Mood::Busy => {
+            p.line_segment([m + v(-4.0, 0.0), m + v(4.0, 0.0)], line);
+        }
+        Mood::Content => {
+            p.add(egui::Shape::line(curve(5.0, &|x| 1.0 - x * x / 12.0), line));
+        }
+    }
+    // extras
+    match mood {
+        Mood::Happy => {
+            for k in 0..2 {
+                let ph = (t * 0.9 + k as f32 * 0.5) % 1.0;
+                let pos = c + v(
+                    24.0 + k as f32 * 14.0 + (ph * 6.0).sin() * 4.0,
+                    -30.0 - ph * 30.0,
+                );
+                p.text(
+                    pos,
+                    egui::Align2::CENTER_CENTER,
+                    "<3",
+                    egui::FontId::monospace(13.0 * sc),
+                    Color32::from_rgb(255, 110, 150).gamma_multiply(1.0 - ph),
+                );
+            }
+        }
+        Mood::Sleepy => {
+            for k in 0..3 {
+                let ph = (t * 0.5 + k as f32 / 3.0) % 1.0;
+                p.text(
+                    c + v(30.0 + ph * 18.0, -20.0 - ph * 26.0),
+                    egui::Align2::CENTER_CENTER,
+                    "z",
+                    egui::FontId::monospace((10.0 + k as f32 * 3.0) * sc),
+                    STEEL.gamma_multiply(1.0 - ph),
+                );
+            }
+        }
+        Mood::Sad => {
+            let ph = (t * 0.8) % 1.0;
+            p.circle_filled(
+                face.center() + v(-14.0, 4.0 + ph * 12.0),
+                1.8 * sc,
+                Color32::from_rgb(140, 170, 255).gamma_multiply(1.0 - ph),
+            );
+        }
+        _ => {}
+    }
+}
+
 fn draw_orb(painter: &egui::Painter, c: egui::Pos2, r: f32, t: f32, busy: bool) {
     const BLOBS: [([u8; 3], f32, f32, f32); 5] = [
         ([60, 200, 255], 0.9, 0.0, 0.34),
@@ -305,6 +535,7 @@ impl eframe::App for NanoApp {
                 }
             } else {
                 self.restore = None;
+                self.replied_at = ui.input(|i| i.time);
                 let cfg = self.state.cfg.clone();
                 if cfg.voice.enabled && cfg.voice.speak {
                     if let Some(m) = self.state.history.last() {
@@ -427,6 +658,7 @@ impl eframe::App for NanoApp {
                         });
                     });
                 });
+                self.bolt_strip(ui, time, busy || listening);
                 self.messages(ui);
             });
     }

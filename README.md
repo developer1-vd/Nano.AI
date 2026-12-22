@@ -55,6 +55,10 @@ run = "./my-rust-llm --fast"
 json = false
 ```
 
+## Bolt
+A little servo-bot lives at the top of the window and cheers you up: it reacts while Nano thinks, celebrates when the answer arrives,
+comforts you if something fails, and dozes off when idle. **Click it** for a pat. (The same Bolt lives in Servo.)
+
 ## Voice
 Off by default. Turn it on in the config:
 ```toml

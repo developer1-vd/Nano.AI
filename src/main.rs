@@ -3,6 +3,8 @@ mod config;
 #[cfg(feature = "gui")]
 mod gui;
 mod message;
+#[cfg(feature = "gui")]
+mod pet;
 mod plugins;
 mod providers;
 mod voice;
