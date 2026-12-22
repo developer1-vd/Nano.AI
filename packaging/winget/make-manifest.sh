@@ -12,7 +12,7 @@ VERSION="${1:?usage: make-manifest.sh VERSION [OUT_DIR] [ZIP_FILE]}"
 OUT="${2:-manifests/d/developer1-vd/NanoAI/$VERSION}"
 ZIP="${3:-}"
 ID="developer1-vd.NanoAI"
-SCHEMA=1.10.0
+SCHEMA=1.28.0
 REPO="https://github.com/developer1-vd/Nano.AI"
 URL="$REPO/releases/download/v$VERSION/nano-ai-v$VERSION-windows-x64.zip"
 
