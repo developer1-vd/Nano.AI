@@ -86,6 +86,11 @@ generates the winget manifest (`packaging/winget/make-manifest.sh`) for `develop
 winget install developer1-vd.NanoAI
 ```
 
+## Install on Linux
+- **AppImage** (attached to each release): `chmod +x Nano.AI-*.AppImage && ./Nano.AI-*.AppImage`. Build it yourself with `packaging/appimage/build.sh`.
+- **Flatpak** (`io.github.developer1_vd.NanoAI`): see [packaging/flatpak](packaging/flatpak/README.md) to build and install locally.
+  The Flatpak sandbox cannot run programs from your host, so for the local-LLM command, Claude/ChatGPT account and plugin features prefer the AppImage.
+
 ## Development
 ```bash
 cargo test

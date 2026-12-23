@@ -1,0 +1,48 @@
+# Local/development manifest: builds from this checkout.
+#   flatpak-builder --user --install --force-clean build-dir packaging/flatpak/io.github.developer1_vd.NanoAI.yml
+#   flatpak run io.github.developer1_vd.NanoAI
+#
+# For Flathub, replace the "dir" source below with the release tag (the tag must contain packaging/):
+#   - type: git
+#     url: https://github.com/developer1-vd/Nano.AI.git
+#     tag: vX.Y.Z
+#     commit: <full commit hash of the tag>
+# and regenerate cargo-sources.json whenever Cargo.lock changes (see packaging/flatpak/README.md).
+app-id: io.github.developer1_vd.NanoAI
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: nano-ai
+
+finish-args:
+  - --share=ipc
+  - --share=network            # model providers, Google sign-in
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri               # OpenGL
+  - --socket=pulseaudio        # optional voice mode
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/nano-ai/cargo
+
+modules:
+  - name: nano-ai
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --verbose
+      - cargo --offline build --release --verbose
+      - install -Dm755 target/release/nano-ai /app/bin/nano-ai
+      - install -Dm644 packaging/linux/io.github.developer1_vd.NanoAI.desktop /app/share/applications/io.github.developer1_vd.NanoAI.desktop
+      - install -Dm644 packaging/linux/io.github.developer1_vd.NanoAI.metainfo.xml /app/share/metainfo/io.github.developer1_vd.NanoAI.metainfo.xml
+      - install -Dm644 packaging/linux/io.github.developer1_vd.NanoAI.svg /app/share/icons/hicolor/scalable/apps/io.github.developer1_vd.NanoAI.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .git
+      - cargo-sources.json

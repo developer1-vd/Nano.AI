@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.developer1_vd.NanoAI</id>
+  <name>Nano.AI</name>
+  <summary>A tiny desktop AI assistant</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="io.github.developer1_vd">
+    <name>developer1-vd</name>
+  </developer>
+  <description>
+    <p>Nano.AI is a small desktop AI assistant in the style of a voice assistant. Connect a model provider (Claude, OpenAI or Gemini), sign in with a Google account, or point it at any local LLM through a command.</p>
+    <p>It has an animated orb, a little pet called Bolt that cheers you up, an optional voice mode, and a plugin launcher for the Servo coding assistant.</p>
+  </description>
+  <launchable type="desktop-id">io.github.developer1_vd.NanoAI.desktop</launchable>
+  <url type="homepage">https://github.com/developer1-vd/Nano.AI</url>
+  <url type="bugtracker">https://github.com/developer1-vd/Nano.AI/issues</url>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <provides>
+    <binary>nano-ai</binary>
+  </provides>
+  <releases>
+    <release version="0.1.0" date="2026-12-22"/>
+  </releases>
+</component>

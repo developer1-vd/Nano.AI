@@ -668,6 +668,7 @@ pub fn run(cfg: Config) -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Nano.AI")
+            .with_app_id("io.github.developer1_vd.NanoAI")
             .with_inner_size([440.0, 640.0])
             .with_min_inner_size([320.0, 360.0]),
         ..Default::default()

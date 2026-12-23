@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Nano.AI
+GenericName=AI Assistant
+Comment=A tiny desktop AI assistant for Claude, OpenAI, Gemini or your own local LLM
+Exec=nano-ai
+Icon=io.github.developer1_vd.NanoAI
+Terminal=false
+Categories=Utility;
+Keywords=AI;assistant;chat;LLM;Claude;OpenAI;Gemini;
+StartupWMClass=io.github.developer1_vd.NanoAI
